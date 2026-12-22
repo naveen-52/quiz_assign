@@ -1,0 +1,140 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  TEACHER
+  STUDENT
+}
+
+enum QuizStatus {
+  DRAFT
+  PUBLISHED
+  CLOSED
+}
+
+enum QuizVisibility {
+  HIDDEN
+  PRIVATE
+  PUBLIC
+}
+
+enum ScoreVisibility {
+  IMMEDIATE
+  AFTER_RELEASE
+  HIDDEN
+}
+
+model User {
+  id                   Int       @id @default(autoincrement())
+  role                 Role
+  name                 String
+  login_id             String    @unique
+  password_hash        String
+  must_change_password Boolean   @default(false)
+  created_at           DateTime  @default(now())
+  updated_at           DateTime  @updatedAt
+
+  quizzes  Quiz[]    @relation("TeacherQuizzes")
+  attempts Attempt[]
+
+  @@index([role])
+  @@map("users")
+}
+
+model Quiz {
+  id                 Int             @id @default(autoincrement())
+  teacher_id         Int
+  title              String
+  description        String          @default("")
+  room_code          String?         @unique
+  room_password_hash String?
+  duration_min       Int             @default(30)
+  starts_at          DateTime?
+  ends_at            DateTime?
+  shuffle            Boolean         @default(false)
+  visibility         QuizVisibility  @default(PRIVATE)
+  score_visibility   ScoreVisibility @default(IMMEDIATE)
+  results_released   Boolean         @default(false)
+  status             QuizStatus      @default(DRAFT)
+  created_at         DateTime        @default(now())
+  updated_at         DateTime        @updatedAt
+
+  teacher   User       @relation("TeacherQuizzes", fields: [teacher_id], references: [id], onDelete: Cascade)
+  questions Question[]
+  attempts  Attempt[]
+
+  @@index([teacher_id, created_at])
+  @@map("quizzes")
+}
+
+model Question {
+  id         Int      @id @default(autoincrement())
+  quiz_id    Int
+  text       String
+  image_url  String?
+  marks      Int      @default(1)
+  position   Int
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  quiz    Quiz     @relation(fields: [quiz_id], references: [id], onDelete: Cascade)
+  options Option[]
+  answers Answer[]
+
+  @@index([quiz_id, position])
+  @@map("questions")
+}
+
+model Option {
+  id          Int     @id @default(autoincrement())
+  question_id Int
+  text        String
+  image_url   String?
+  is_correct  Boolean @default(false)
+  position    Int
+
+  question Question @relation(fields: [question_id], references: [id], onDelete: Cascade)
+  answers  Answer[]
+
+  @@index([question_id, position])
+  @@map("options")
+}
+
+model Attempt {
+  id           Int       @id @default(autoincrement())
+  quiz_id      Int
+  student_id   Int
+  started_at   DateTime  @default(now())
+  expires_at   DateTime
+  submitted_at DateTime?
+  score        Int?
+
+  quiz    Quiz     @relation(fields: [quiz_id], references: [id], onDelete: Cascade)
+  student User     @relation(fields: [student_id], references: [id], onDelete: Cascade)
+  answers Answer[]
+
+  @@unique([quiz_id, student_id])
+  @@index([quiz_id, submitted_at])
+  @@map("attempts")
+}
+
+model Answer {
+  attempt_id  Int
+  question_id Int
+  option_id   Int
+  updated_at  DateTime @updatedAt
+
+  attempt  Attempt  @relation(fields: [attempt_id], references: [id], onDelete: Cascade)
+  question Question @relation(fields: [question_id], references: [id], onDelete: Cascade)
+  option   Option   @relation(fields: [option_id], references: [id], onDelete: Cascade)
+
+  @@id([attempt_id, question_id])
+  @@map("answers")
+}
